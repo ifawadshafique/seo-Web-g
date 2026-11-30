@@ -17,4 +17,25 @@ export function toSiteTime(value: string | Date, timezone: string) {
     .toString({ smallestUnit: "minute" });
 }
 
-export function effectiveJobStatus(job:{jobStatus:string;closingDate:Date|string|null},now=new Date()){return job.jobStatus==="OPEN"&&job.closingDate&&new Date(job.closingDate)<=now?"EXPIRED":job.jobStatus;}
+type JobDeadline = { jobStatus: string; closingDate: Date | string | null };
+
+export function effectiveJobStatus(job: JobDeadline, now = new Date()) {
+  return job.jobStatus === "OPEN" &&
+    job.closingDate &&
+    new Date(job.closingDate) <= now
+    ? "EXPIRED"
+    : job.jobStatus;
+}
+
+export function jobApplicationLabel(job: JobDeadline, now = new Date()) {
+  const status = effectiveJobStatus(job, now);
+  if (status === "EXPIRED") return "Expired";
+  if (status === "FILLED") return "Filled";
+  if (status !== "OPEN") return "Closed";
+  if (!job.closingDate) return null;
+
+  const remaining = new Date(job.closingDate).getTime() - now.getTime();
+  const days = Math.floor(remaining / 86_400_000);
+  if (days === 0) return "Less than 1 day left to apply";
+  return days === 1 ? "1 day left to apply" : `${days} days left to apply`;
+}

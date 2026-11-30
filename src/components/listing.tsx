@@ -4,7 +4,7 @@ import { AdPlacement } from "./ad-placement";
 import { JsonLd } from "./json-ld";
 import { breadcrumbSchema } from "@/lib/seo";
 import { browsePosts, param, postsPerPage, SearchParams } from "@/lib/browse";
-import { effectiveJobStatus } from "@/lib/content-shared";
+import { jobApplicationLabel } from "@/lib/content-shared";
 import type { FullPost } from "@/lib/publishing";
 import { savedJobSlugs } from "@/lib/saved-jobs";
 import { SaveJobButton } from "./save-job-button";
@@ -262,6 +262,7 @@ export function ListingRow({
   saved?: boolean;
 }) {
   const job = post.jobDetails;
+  const applicationLabel = job && jobApplicationLabel(job);
   const location = [
     ...new Set([job?.location, job?.country].filter(Boolean)),
   ].join(", ");
@@ -291,13 +292,17 @@ export function ListingRow({
             )}
             {job.closingDate && (
               <li>
-                Closes{" "}
+                Deadline{" "}
                 <time dateTime={job.closingDate.toISOString()}>
                   {listingDate.format(job.closingDate)}
                 </time>
               </li>
             )}
-            {effectiveJobStatus(job) !== "OPEN" && <li>Closed</li>}
+            {applicationLabel && (
+              <li>
+                <strong>{applicationLabel}</strong>
+              </li>
+            )}
           </ul>
         )}
         {!job && post.excerpt && (

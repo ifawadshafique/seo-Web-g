@@ -9,7 +9,11 @@ import { postSchema, breadcrumbSchema } from "@/lib/seo";
 import { OptimizedImage as Image } from "./optimized-image";
 import { FullPost } from "@/lib/publishing";
 import { cleanBody } from "@/lib/content-validation";
-import { scamNotice } from "@/lib/content-shared";
+import {
+  effectiveJobStatus,
+  jobApplicationLabel,
+  scamNotice,
+} from "@/lib/content-shared";
 import { ui } from "@/lib/ui-text";
 import { ShareButtons } from "./share-buttons";
 import { SaveJobButton } from "./save-job-button";
@@ -36,10 +40,9 @@ export function PostView({
   const employment = [job?.employmentType, job?.workplaceType]
     .filter(Boolean)
     .join(" · ");
-  const expired =
-    job &&
-    (job.jobStatus !== "OPEN" ||
-      (job.closingDate && job.closingDate <= new Date()));
+  const now = new Date();
+  const closed = job && effectiveJobStatus(job, now) !== "OPEN";
+  const applicationLabel = job && jobApplicationLabel(job, now);
   const html = cleanBody(post.body);
   const parts = splitBodyForAds(html);
   const long = wordCount(html) > 800;
@@ -100,7 +103,7 @@ export function PostView({
         {job && (
           <aside className="job-detail-sidebar">
             <div className="apply-links">
-              {!expired && (
+              {!closed && (
                 <a
                   className="button"
                   data-apply-link="true"
@@ -122,7 +125,7 @@ export function PostView({
                 <SaveJobButton slug={post.slug} initialSaved={saved} />
               )}
             </div>
-            {expired && <p className="warning">{ui.closed}</p>}
+            {closed && <p className="warning">{ui.closed}</p>}
             <section className="job-summary" aria-labelledby="job-overview">
               <h2 id="job-overview">Job overview</h2>
               <div>
@@ -158,12 +161,16 @@ export function PostView({
               {job.closingDate && (
                 <div>
                   <small>Closing date</small>
-                  <strong>{format(job.closingDate)}</strong>
+                  <strong>
+                    <time dateTime={job.closingDate.toISOString()}>
+                      {format(job.closingDate)}
+                    </time>
+                  </strong>
                 </div>
               )}
               <div>
                 <small>Status</small>
-                <strong>{expired ? "Closed" : "Open"}</strong>
+                <strong>{applicationLabel ?? "Open"}</strong>
               </div>
             </section>
             {!preview && <AdPlacement name="sidebar" />}
