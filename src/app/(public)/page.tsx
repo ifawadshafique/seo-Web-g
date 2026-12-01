@@ -14,8 +14,12 @@ export async function generateMetadata({
   const paging = paginationPath("/", await searchParams);
   return pageMetadata({
     title:
-      settings.site_name + (paging.page > 1 ? ` – Page ${paging.page}` : ""),
-    description: settings.default_meta_description,
+      paging.page > 1
+        ? `Jobs and Career Guides – Page ${paging.page} | ${settings.site_name}`
+        : `Jobs Abroad and Overseas Career Guides | ${settings.site_name}`,
+    description:
+      (paging.page > 1 ? `Page ${paging.page}. ` : "") +
+      "Explore jobs abroad and overseas career guides. Compare requirements and find official sources to verify openings and application steps.",
     path: paging.path,
     verification: {
       google: process.env.GOOGLE_SITE_VERIFICATION,

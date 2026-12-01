@@ -17,6 +17,8 @@ import {
 import { ui } from "@/lib/ui-text";
 import { ShareButtons } from "./share-buttons";
 import { SaveJobButton } from "./save-job-button";
+import { isGeneralJobPortal } from "@/lib/vacancy-url";
+import { isUnverifiedLead } from "@/lib/unverified-lead";
 export function PostView({
   post,
   timezone = "Asia/Karachi",
@@ -41,6 +43,8 @@ export function PostView({
     .filter(Boolean)
     .join(" · ");
   const now = new Date();
+  const portalOnly = job ? isGeneralJobPortal(job.applicationUrl) : false;
+  const unverified = isUnverifiedLead(post);
   const closed = job && effectiveJobStatus(job, now) !== "OPEN";
   const applicationLabel = job && jobApplicationLabel(job, now);
   const html = cleanBody(post.body);
@@ -75,7 +79,11 @@ export function PostView({
       </nav>
       <div className="detail-heading">
         <span className="eyebrow">
-          {post.contentType === "JOB" ? post.category.name : "Career journal"}
+          {portalOnly
+            ? "Career guide"
+            : post.contentType === "JOB"
+              ? post.category.name
+              : "Career journal"}
         </span>
         <h1>{post.title}</h1>
         <p className="detail-excerpt">{post.excerpt}</p>
@@ -103,15 +111,15 @@ export function PostView({
         {job && (
           <aside className="job-detail-sidebar">
             <div className="apply-links">
-              {!closed && (
+              {!unverified && (!closed || portalOnly) && (
                 <a
                   className="button"
-                  data-apply-link="true"
+                  data-apply-link={portalOnly ? undefined : "true"}
                   href={job.applicationUrl}
                   rel="nofollow noopener noreferrer"
                   target="_blank"
                 >
-                  {ui.apply} ↗
+                  {portalOnly ? "Search the official portal" : ui.apply} ↗
                 </a>
               )}
               <a
@@ -119,19 +127,33 @@ export function PostView({
                 target="_blank"
                 rel="nofollow noopener noreferrer"
               >
-                View original listing ↗
+                {portalOnly ? "View source" : "View original listing"} ↗
               </a>
               {!preview && (
                 <SaveJobButton slug={post.slug} initialSaved={saved} />
               )}
             </div>
-            {closed && <p className="warning">{ui.closed}</p>}
+            {unverified ? (
+              <p className="warning">
+                This opening has not been verified. Confirm it with the
+                employer.
+              </p>
+            ) : portalOnly ? (
+              <p className="warning">
+                This guide links to a job portal. Check the portal for current
+                vacancies and the details of each opening.
+              </p>
+            ) : (
+              closed && <p className="warning">{ui.closed}</p>
+            )}
             <section className="job-summary" aria-labelledby="job-overview">
               <h2 id="job-overview">Job overview</h2>
-              <div>
-                <small>Employer</small>
-                <strong>{job.employerName}</strong>
-              </div>
+              {!portalOnly && (
+                <div>
+                  <small>Employer</small>
+                  <strong>{job.employerName}</strong>
+                </div>
+              )}
               {location && (
                 <div>
                   <small>Location</small>
@@ -146,7 +168,7 @@ export function PostView({
               )}
               {(job.salaryMin !== null || job.salaryMax !== null) && (
                 <div>
-                  <small>Salary</small>
+                  <small>{portalOnly ? "Indicative pay" : "Salary"}</small>
                   <strong>
                     {job.salaryMin !== null
                       ? job.salaryMin.toLocaleString()
@@ -158,7 +180,7 @@ export function PostView({
                   </strong>
                 </div>
               )}
-              {job.closingDate && (
+              {!portalOnly && job.closingDate && (
                 <div>
                   <small>Closing date</small>
                   <strong>
@@ -170,7 +192,13 @@ export function PostView({
               )}
               <div>
                 <small>Status</small>
-                <strong>{applicationLabel ?? "Open"}</strong>
+                <strong>
+                  {unverified
+                    ? "Unverified"
+                    : portalOnly
+                      ? "Career guide"
+                      : (applicationLabel ?? "Open")}
+                </strong>
               </div>
             </section>
             {!preview && <AdPlacement name="sidebar" />}

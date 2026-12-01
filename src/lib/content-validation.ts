@@ -73,10 +73,17 @@ export function cleanBody(html: string) {
       td: ["colspan", "rowspan"],
     },
     allowedSchemes: ["https"],
+    allowedSchemesByTag: { a: ["https", "mailto"] },
     allowProtocolRelative: false,
     transformTags: {
-      a: sanitizeHtml.simpleTransform("a", {
-        rel: "nofollow noopener noreferrer",
+      a: (tagName, attribs) => ({
+        tagName,
+        attribs: {
+          ...attribs,
+          rel: /^\/(?![/\\])/.test(attribs.href ?? "")
+            ? "noopener noreferrer"
+            : "nofollow noopener noreferrer",
+        },
       }),
     },
     exclusiveFilter: (frame) =>

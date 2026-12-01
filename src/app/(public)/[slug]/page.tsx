@@ -13,6 +13,7 @@ import { siteSettings } from "@/lib/settings";
 import { ui } from "@/lib/ui-text";
 import { AboutView } from "@/components/about-view";
 import { savedJobSlugs } from "@/lib/saved-jobs";
+import { isUnverifiedLead } from "@/lib/unverified-lead";
 type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props) {
   await connection();
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: Props) {
       title: post.metaTitle || post.title,
       description: post.metaDescription || post.excerpt || post.body,
       path: "/" + slug,
-      index: !post.noindex,
+      index: !post.noindex && !isUnverifiedLead(post),
       image: absoluteUrl("/api/og?post=" + encodeURIComponent(slug)),
     });
   const page = await prisma.page.findFirst({

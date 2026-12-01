@@ -38,8 +38,8 @@ const post = {
     employmentType: "Full-time",
     jobStatus: "OPEN",
     closingDate: new Date("2026-11-20T10:00:00Z"),
-    applicationUrl: "https://example.com/jobs",
-    sourceUrl: "https://example.com/jobs",
+    applicationUrl: "https://example.com/jobs/123",
+    sourceUrl: "https://example.com/jobs/123",
     linkAttestedAt: now,
     linkAttestedBy: "1",
     salaryMin: 100,
@@ -61,6 +61,15 @@ describe("search schema", () => {
     });
   });
   it("omits closed, invalid, private, and noindex job schema", () => {
+    expect(
+      postSchema(
+        {
+          ...post,
+          body: "<p>Unverified role lead: check with the employer.</p>",
+        },
+        now,
+      ),
+    ).toBeNull();
     expect(postSchema(post, new Date("2026-11-21"))).toBeNull();
     expect(
       postSchema(
@@ -76,6 +85,18 @@ describe("search schema", () => {
           ...post,
           jobDetails: { ...post.jobDetails!, country: "Unknown country" },
         },
+        now,
+      ),
+    ).toBeNull();
+  });
+  it.each([
+    "https://example.com/",
+    "https://example.com/jobs",
+    "https://example.com/offres/recherche?motsCles=welder",
+  ])("omits JobPosting for a general portal link %s", (applicationUrl) => {
+    expect(
+      postSchema(
+        { ...post, jobDetails: { ...post.jobDetails!, applicationUrl } },
         now,
       ),
     ).toBeNull();
@@ -110,7 +131,7 @@ describe("search schema", () => {
       description: "Short copy",
       path: "/category/pakistan?page=2",
     });
-    expect((metadata.description ?? "").length).toBeGreaterThanOrEqual(140);
+    expect(metadata.description).toBe("Short copy");
     expect((metadata.description ?? "").length).toBeLessThanOrEqual(160);
     expect(metadata.alternates?.canonical).toContain("?page=2");
     expect(metadata.twitter).toMatchObject({ card: "summary_large_image" });

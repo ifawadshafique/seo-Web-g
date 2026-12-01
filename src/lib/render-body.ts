@@ -3,6 +3,17 @@ import { parseDocument, DomUtils } from "htmlparser2";
 import { imageUrl } from "./image-url";
 export function optimizeBodyImages(html: string) {
   const document = parseDocument(cleanBody(html));
+  for (const link of DomUtils.getElementsByTagName("a", document.children, true)) {
+    const destination = URL.parse(link.attribs.href ?? "");
+    if (
+      destination &&
+      (destination.protocol === "https:" || destination.protocol === "http:") &&
+      destination.origin !== process.env.SITE_URL?.replace(/\/$/, "")
+    ) {
+      link.attribs.target = "_blank";
+      link.attribs.rel = "nofollow noopener noreferrer";
+    }
+  }
   for (const image of DomUtils.getElementsByTagName(
     "img",
     document.children,

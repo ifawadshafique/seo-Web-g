@@ -14,14 +14,18 @@ export async function generateMetadata({ params, searchParams }: Props) {
   const query = await searchParams;
   const term = await prisma.category.findUnique({ where: { slug } });
   const paging = paginationPath("/category/" + slug, query);
-  const enough = true;
   return pageMetadata({
     title:
       (term?.name ?? "Not found") +
       (paging.page > 1 ? ` – Page ${paging.page}` : ""),
-    description: term?.description ?? "",
+    description:
+      (paging.page > 1 ? `Page ${paging.page}. ` : "") +
+      (term?.description ||
+        (term
+          ? `Browse ${term.name.toLowerCase()} on Workboard and check the details and official sources before applying.`
+          : "")),
     path: paging.path,
-    index: !!term && enough && !query.q && !query.country && !query.tag,
+    index: !!term && !query.q && !query.country && !query.tag,
   });
 }
 export default async function Page({ params, searchParams }: Props) {

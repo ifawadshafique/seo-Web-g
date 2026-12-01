@@ -31,7 +31,9 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
         mode === "enforce"
           ? "Content-Security-Policy"
           : "Content-Security-Policy-Report-Only",
-        policy,
+        mode === "enforce"
+          ? policy
+          : policy.replace("upgrade-insecure-requests;", "").trimEnd(),
       );
     if (!publicIndexingEnabled())
       response.headers.set("X-Robots-Tag", "noindex, nofollow");
@@ -152,7 +154,18 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
           });
     if (!term) return missing();
   }
-  return finish(NextResponse.next({ request: { headers: incoming } }));
+  const response = NextResponse.next({ request: { headers: incoming } });
+  if (
+    (path === "/" || path === "/about") &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    !request.headers.has("rsc") &&
+    !request.headers.has("authorization") &&
+    !request.cookies.has("seo_session") &&
+    !request.cookies.has("jobseeker_session")
+  ) {
+    response.headers.set("Cache-Control", "private, no-cache");
+  }
+  return finish(response);
 }
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],

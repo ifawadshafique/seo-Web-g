@@ -148,14 +148,22 @@ export function ConsentRuntime({
       "CookiebotOnDecline",
     ])
       window.addEventListener(event, sync);
-    script(
-      "Cookiebot",
-      "https://consent.cookiebot.com/uc.js",
-      nonce,
-      { "data-cbid": cookiebotId, "data-culture": "EN" },
-      sync,
-    );
+    const loadConsent = () =>
+      script(
+        "Cookiebot",
+        "https://consent.cookiebot.com/uc.js",
+        nonce,
+        { "data-cbid": cookiebotId, "data-culture": "EN" },
+        sync,
+      );
+    const supportsIdleCallback =
+      typeof window.requestIdleCallback === "function";
+    const scheduled = supportsIdleCallback
+      ? window.requestIdleCallback(loadConsent, { timeout: 500 })
+      : window.setTimeout(loadConsent, 0);
     return () => {
+      if (supportsIdleCallback) window.cancelIdleCallback(scheduled);
+      else window.clearTimeout(scheduled);
       for (const event of [
         "CookiebotOnConsentReady",
         "CookiebotOnAccept",

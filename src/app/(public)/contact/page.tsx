@@ -7,8 +7,9 @@ import { ContactForm } from "./form";
 
 export async function generateMetadata() {
   return pageMetadata({
-    title: "Contact",
-    description: ui.contactIntro,
+    title: "Contact Workboard | Submit a Job or Report an Issue",
+    description:
+      "Contact Workboard to submit a vacancy, ask about a listing, or report incorrect information and broken application links.",
     path: "/contact",
   });
 }
@@ -34,6 +35,16 @@ export default async function Page() {
           Use the form below to send the job title, company name, location or
           remote status, job description, application instructions, and any
           closing date. We’ll review the details before posting the job.
+        </p>
+        <p>
+          Include a link to the specific vacancy on the employer’s website or
+          authorized recruitment portal. Tell us who is hiring, where the role
+          is based, and how applicants can verify that it is still open.
+        </p>
+        <p>
+          To report an incorrect listing, include its Workboard URL and explain
+          what needs to be corrected. Keep personal documents and payment
+          details out of the message.
         </p>
       </section>
       <ContactForm />

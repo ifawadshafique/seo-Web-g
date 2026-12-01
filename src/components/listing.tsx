@@ -7,6 +7,10 @@ import { browsePosts, param, postsPerPage, SearchParams } from "@/lib/browse";
 import { jobApplicationLabel } from "@/lib/content-shared";
 import type { FullPost } from "@/lib/publishing";
 import { savedJobSlugs } from "@/lib/saved-jobs";
+import { currentMember } from "@/lib/member-session";
+import { savedJobSignInPath } from "@/lib/saved-job-path";
+import { isGeneralJobPortal } from "@/lib/vacancy-url";
+import { isUnverifiedLead } from "@/lib/unverified-lead";
 import { SaveJobButton } from "./save-job-button";
 import { OptimizedImage } from "./optimized-image";
 import { imageUrl } from "@/lib/image-url";
@@ -35,6 +39,7 @@ export async function Listing({
       .filter((post) => post.contentType === "JOB")
       .map((post) => post.slug),
   );
+  const signedIn = Boolean(await currentMember());
   const firstPage = Math.max(
     1,
     Math.min(result.page - 2, result.totalPages - 4),
@@ -188,7 +193,11 @@ export async function Listing({
           <div className="directory-results">
             {result.posts.map((post, index) => (
               <Fragment key={post.id}>
-                <ListingRow post={post} saved={saved.has(post.slug)} />
+                <ListingRow
+                  post={post}
+                  saved={saved.has(post.slug)}
+                  signedIn={signedIn}
+                />
                 {(index + 1) % 6 === 0 && (
                   <div className="in-feed-ad">
                     <AdPlacement name="in-feed" />
@@ -257,12 +266,22 @@ const salaryNumber = new Intl.NumberFormat("en");
 export function ListingRow({
   post,
   saved = false,
+  signedIn = true,
 }: {
   post: FullPost;
   saved?: boolean;
+  signedIn?: boolean;
 }) {
   const job = post.jobDetails;
-  const applicationLabel = job && jobApplicationLabel(job);
+  const portalOnly = job ? isGeneralJobPortal(job.applicationUrl) : false;
+  const unverified = isUnverifiedLead(post);
+  const applicationLabel =
+    job &&
+    (unverified
+      ? "Unverified"
+      : portalOnly
+        ? "Career guide"
+        : jobApplicationLabel(job));
   const location = [
     ...new Set([job?.location, job?.country].filter(Boolean)),
   ].join(", ");
@@ -277,7 +296,9 @@ export function ListingRow({
           <a href={`/${post.slug}`}>{post.title}</a>
         </h3>
         <p className="directory-employer">
-          {job?.employerName || post.category.name}
+          {portalOnly
+            ? post.category.name
+            : job?.employerName || post.category.name}
         </p>
         {job && (
           <ul className="directory-facts">
@@ -285,12 +306,13 @@ export function ListingRow({
             {job.employmentType && <li>{job.employmentType}</li>}
             {salary && (
               <li>
+                {portalOnly && "Indicative pay: "}
                 {job.salaryCurrency} {job.salaryMin == null && "Up to "}
                 {salary}
                 {job.salaryPeriod && ` / ${job.salaryPeriod.toLowerCase()}`}
               </li>
             )}
-            {job.closingDate && (
+            {!unverified && !portalOnly && job.closingDate && (
               <li>
                 Deadline{" "}
                 <time dateTime={job.closingDate.toISOString()}>
@@ -329,13 +351,21 @@ export function ListingRow({
           />
         )}
         <div className="directory-row-buttons">
-          {post.contentType === "JOB" && (
-            <SaveJobButton
-              key={`${post.slug}:${saved}`}
-              slug={post.slug}
-              initialSaved={saved}
-            />
-          )}
+          {post.contentType === "JOB" &&
+            (signedIn ? (
+              <SaveJobButton
+                key={`${post.slug}:${saved}`}
+                slug={post.slug}
+                initialSaved={saved}
+              />
+            ) : (
+              <a
+                className="button secondary save-job-button"
+                href={savedJobSignInPath(post.slug)}
+              >
+                Save job
+              </a>
+            ))}
           <a
             className="button secondary directory-details"
             href={`/${post.slug}`}

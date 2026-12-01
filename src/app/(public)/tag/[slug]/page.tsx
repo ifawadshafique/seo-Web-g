@@ -22,9 +22,13 @@ export async function generateMetadata({ params, searchParams }: Props) {
     })) >= (await tagThreshold());
   return pageMetadata({
     title:
-      (term?.name ?? "Not found") +
-      (paging.page > 1 ? ` – Page ${paging.page}` : ""),
-    description: term?.description ?? "",
+      (term
+        ? `${term.name} Jobs and Career Guides | Workboard`
+        : "Tag not found") + (paging.page > 1 ? ` – Page ${paging.page}` : ""),
+    description:
+      (paging.page > 1 ? `Page ${paging.page}. ` : "") +
+      (term?.description ||
+        (term ? `Browse Workboard jobs and guides tagged ${term.name}.` : "")),
     path: paging.path,
     index:
       !!term &&

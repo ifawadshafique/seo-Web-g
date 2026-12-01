@@ -2,8 +2,19 @@ import { wordCount } from "./content-validation";
 import { Prisma } from "@prisma/client";
 import prisma from "./prisma";
 import { publicWhere } from "./publishing";
+import { unverifiedLeadPrefixes } from "./unverified-lead";
 export function indexablePosts(): Prisma.PostWhereInput {
-  return { ...publicWhere(), noindex: false };
+  return {
+    ...publicWhere(),
+    noindex: false,
+    NOT: {
+      contentType: "JOB",
+      OR: unverifiedLeadPrefixes.flatMap((startsWith) => [
+        { body: { startsWith, mode: "insensitive" } },
+        { excerpt: { not: null, startsWith, mode: "insensitive" } },
+      ]),
+    },
+  };
 }
 export async function tagThreshold() {
   const setting = await prisma.setting.findUnique({

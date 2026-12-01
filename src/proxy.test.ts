@@ -21,6 +21,21 @@ function setup() {
   vi.stubEnv("TRUST_PROXY", "true");
 }
 describe("public website domain redirects", () => {
+  it("allows anonymous homepage history caching and omits the ignored report-only directive", async () => {
+    setup();
+    const anonymous = await proxy(request("https://jobs.example/"), event());
+    expect(anonymous.headers.get("cache-control")).toBe("private, no-cache");
+    expect(
+      anonymous.headers.get("content-security-policy-report-only"),
+    ).not.toContain("upgrade-insecure-requests");
+
+    const signedIn = request("https://jobs.example/");
+    signedIn.cookies.set("jobseeker_session", "session");
+    expect(
+      (await proxy(signedIn, event())).headers.get("cache-control"),
+    ).toBeNull();
+  });
+
   it("redirects old addresses to the configured host while preserving path and query", async () => {
     setup();
     const response = await proxy(

@@ -4,23 +4,39 @@ import english from "i18n-iso-countries/langs/en.json";
 import type { FullPost } from "./publishing";
 import { cleanBody, plainText } from "./content-validation";
 import { publicIndexingEnabled } from "./public-indexing";
+import { isGeneralJobPortal } from "./vacancy-url";
+import { isUnverifiedLead } from "./unverified-lead";
 countries.registerLocale(english);
 export function siteOrigin() {
   return new URL(process.env.SITE_URL ?? "http://localhost:3000").origin;
 }
 export const absoluteUrl = (path: string) =>
   new URL(path, siteOrigin()).toString();
-export function metaTitle(value: string) {
-  return value.trim().slice(0, 60);
+function shorten(value: string, limit: number) {
+  if (value.length <= limit) return value;
+  const prefix = value.slice(0, limit + 1);
+  const boundary = prefix.lastIndexOf(" ");
+  return (
+    (boundary > 0
+      ? prefix.slice(0, boundary)
+      : value.slice(0, limit - 1)
+    ).replace(/[\s,;:|–—-]+$/, "") + (boundary > 0 ? "" : "…")
+  );
 }
-export function metaDescription(value: string, title: string) {
-  let text = plainText(value)
+export function metaTitle(value: string) {
+  return shorten(value.trim().replace(/\s+/g, " "), 60);
+}
+export function metaDescription(value: string, fallback: string) {
+  const text = plainText(value.replace(/<\/(?:p|h[2-4]|li)>/gi, "$& "))
     .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"');
-  if (text.length < 140)
-    text = `${title}. ${text} Explore the full details, read the requirements, check the source, and find more job opportunities and career guidance.`;
-  while (text.length < 140) text += " Browse the latest updates.";
-  return text.slice(0, 160).trimEnd();
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return shorten(fallback, 155);
+  if (text.length <= 155) return text;
+  const sentences = text.slice(0, 155).match(/^.*[.!?](?=\s|$)/);
+  if (sentences && sentences[0].length >= 60) return sentences[0];
+  return shorten(text, 154) + "…";
 }
 export function pageMetadata({
   title,
@@ -39,9 +55,11 @@ export function pageMetadata({
 }): Metadata {
   const url = absoluteUrl(path),
     share = image ?? absoluteUrl("/api/og");
+  const titleText = metaTitle(title);
+  const descriptionText = metaDescription(description, titleText);
   return {
-    title: metaTitle(title),
-    description: metaDescription(description, title),
+    title: titleText,
+    description: descriptionText,
     metadataBase: new URL(siteOrigin()),
     alternates: { canonical: url },
     robots: {
@@ -50,15 +68,15 @@ export function pageMetadata({
     },
     openGraph: {
       type: "website",
-      title: metaTitle(title),
-      description: metaDescription(description, title),
+      title: titleText,
+      description: descriptionText,
       url,
       images: [{ url: share, width: 1200, height: 630, alt: title }],
     },
     twitter: {
       card: "summary_large_image",
-      title: metaTitle(title),
-      description: metaDescription(description, title),
+      title: titleText,
+      description: descriptionText,
       images: [share],
     },
     verification,
@@ -113,7 +131,8 @@ export function postSchema(post: FullPost, now = new Date()) {
     post.deletedAt ||
     !post.publishedAt ||
     post.publishedAt > now ||
-    post.noindex
+    post.noindex ||
+    isUnverifiedLead(post)
   )
     return null;
   const url = absoluteUrl("/" + post.slug);
@@ -144,6 +163,7 @@ export function postSchema(post: FullPost, now = new Date()) {
     !job.linkAttestedBy ||
     !/^https:\/\//.test(job.applicationUrl) ||
     !/^https:\/\//.test(job.sourceUrl) ||
+    isGeneralJobPortal(job.applicationUrl) ||
     !plainText(post.body)
   )
     return null;

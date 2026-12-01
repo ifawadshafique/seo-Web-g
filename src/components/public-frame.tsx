@@ -39,7 +39,7 @@ export async function PublicFrame({ children }: { children: React.ReactNode }) {
               alt={settings.site_name}
               width={560}
               height={108}
-              unoptimized
+              sizes="184px"
             />
           )}
           {settings.logo && settings.site_name}
