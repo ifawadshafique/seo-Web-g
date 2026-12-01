@@ -1,6 +1,11 @@
 export function isGeneralJobPortal(value: string) {
   const url = URL.parse(value);
   if (!url || url.protocol !== "https:") return false;
+  if (
+    url.hostname === "oferty.praca.gov.pl" &&
+    /^#\/listaOfert\/?(?:\?|$)/i.test(url.hash)
+  )
+    return true;
   const segments = url.pathname.toLowerCase().split("/").filter(Boolean);
   const last = segments.at(-1)?.replace(/\.(?:html?|aspx?)$/, "") ?? "";
   if (

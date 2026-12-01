@@ -93,6 +93,7 @@ describe("search schema", () => {
     "https://example.com/",
     "https://example.com/jobs",
     "https://example.com/offres/recherche?motsCles=welder",
+    "https://oferty.praca.gov.pl/portal/index.cbop#/listaOfert",
   ])("omits JobPosting for a general portal link %s", (applicationUrl) => {
     expect(
       postSchema(
