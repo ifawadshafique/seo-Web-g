@@ -12,22 +12,24 @@ export const pageInput = z.object({
 });
 
 export function savePage(input: unknown, actorId: number, draftOnly = false) {
-  const data = pageInput.parse(input);
+  const { slug, ...data } = pageInput.parse(input);
   data.body = cleanBody(data.body);
   if (draftOnly) data.status = "DRAFT";
 
   return prisma.$transaction(async (tx) => {
-    const saved = await tx.page.upsert({
-      where: { slug: data.slug },
-      create: data,
-      update: draftOnly ? {} : data,
+    // The slug registry reserves slugs on INSERT, even for a native upsert.
+    // Serialize creation for this slug and update existing pages in place.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(83147, hashtext(${slug}))`;
+    const existing = await tx.page.findUnique({
+      where: { slug },
+      select: { id: true },
     });
-    const page = draftOnly
+    const page = existing
       ? await tx.page.update({
-          where: { id: saved.id, status: "DRAFT" },
+          where: { id: existing.id, ...(draftOnly ? { status: "DRAFT" } : {}) },
           data,
         })
-      : saved;
+      : await tx.page.create({ data: { slug, ...data } });
     await tx.auditLog.create({
       data: {
         actorId,

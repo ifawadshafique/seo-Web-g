@@ -1,52 +1,35 @@
-import { pageMetadata } from "@/lib/seo";
+﻿import { cache } from "react";
 import { connection } from "next/server";
+import { pageMetadata } from "@/lib/seo";
+import { contactPageDefaults } from "@/lib/contact-page";
 import prisma from "@/lib/prisma";
 import { cleanBody } from "@/lib/content-validation";
-import { ui } from "@/lib/ui-text";
 import { ContactForm } from "./form";
 
+const publishedContact = cache(() =>
+  prisma.page.findFirst({ where: { slug: "contact", status: "PUBLISHED" } }),
+);
+
 export async function generateMetadata() {
+  await connection();
+  const page = await publishedContact();
   return pageMetadata({
-    title: "Contact Workboard | Submit a Job or Report an Issue",
-    description:
-      "Contact Workboard to submit a vacancy, ask about a listing, or report incorrect information and broken application links.",
+    title: page?.metaTitle?.trim() || contactPageDefaults.metaTitle,
+    description: page?.metaDesc?.trim() || contactPageDefaults.metaDesc,
     path: "/contact",
   });
 }
+
 export default async function Page() {
   await connection();
-  const page = await prisma.page.findFirst({
-    where: { slug: "contact", status: "PUBLISHED" },
-  });
+  const page = (await publishedContact()) ?? contactPageDefaults;
   return (
     <main className="public-main static-page">
-      <h1>{page?.title ?? ui.contact}</h1>
-      {page ? (
-        <div
-          className="rich-content"
-          dangerouslySetInnerHTML={{ __html: cleanBody(page.body) }}
-        />
-      ) : (
-        <p>{ui.contactIntro}</p>
-      )}
-      <section aria-labelledby="post-a-job">
-        <h2 id="post-a-job">Want to post a job?</h2>
-        <p>
-          Use the form below to send the job title, company name, location or
-          remote status, job description, application instructions, and any
-          closing date. We’ll review the details before posting the job.
-        </p>
-        <p>
-          Include a link to the specific vacancy on the employer’s website or
-          authorized recruitment portal. Tell us who is hiring, where the role
-          is based, and how applicants can verify that it is still open.
-        </p>
-        <p>
-          To report an incorrect listing, include its Workboard URL and explain
-          what needs to be corrected. Keep personal documents and payment
-          details out of the message.
-        </p>
-      </section>
+      <h1>{page.title}</h1>
+      <div
+        className="rich-content"
+        dangerouslySetInnerHTML={{ __html: cleanBody(page.body) }}
+      />
       <ContactForm />
     </main>
   );

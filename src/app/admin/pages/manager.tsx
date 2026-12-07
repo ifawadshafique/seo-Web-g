@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/client-api";
 import { ui, templatePages } from "@/lib/ui-text";
 import { RichEditor } from "@/components/rich-editor";
+import { contactPageDefaults } from "@/lib/contact-page";
 type PageData = {
   slug: string;
   title: string;
@@ -11,28 +12,60 @@ type PageData = {
   metaTitle: string;
   metaDesc: string;
 };
+function editablePage(
+  template: { slug: string; title: string },
+  pages: PageData[],
+): PageData {
+  const page = pages.find((item) => item.slug === template.slug);
+  if (
+    template.slug === "contact" &&
+    (!page || (page.status === "DRAFT" && !page.body.trim()))
+  ) {
+    return {
+      ...contactPageDefaults,
+      title: page?.title || contactPageDefaults.title,
+      metaTitle: page?.metaTitle || contactPageDefaults.metaTitle,
+      metaDesc: page?.metaDesc || contactPageDefaults.metaDesc,
+    };
+  }
+  return page
+    ? {
+        ...page,
+        metaTitle: page.metaTitle ?? "",
+        metaDesc: page.metaDesc ?? "",
+      }
+    : { ...template, body: "", status: "DRAFT", metaTitle: "", metaDesc: "" };
+}
 export function PagesManager() {
   const [pages, setPages] = useState<PageData[]>([]);
-  const [data, setData] = useState<PageData>({
-    slug: "about",
-    title: "About",
-    body: "",
-    status: "DRAFT",
-    metaTitle: "",
-    metaDesc: "",
-  });
+  const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     api<PageData[]>("/api/admin/pages")
-      .then(setPages)
+      .then((pages) => {
+        setPages(pages);
+        setData(editablePage({ slug: "about", title: "About" }, pages));
+      })
       .catch((error) => setError(error.message));
   }, []);
+  if (!data)
+    return error ? (
+      <p role="alert" className="error">
+        {error}
+      </p>
+    ) : (
+      <p>{ui.loading}</p>
+    );
   return (
     <form
       className="panel field-stack"
       onSubmit={async (event) => {
         event.preventDefault();
+        if (saving) return;
+        setSaving(true);
+        setNotice("");
         try {
           const page = await api<PageData>("/api/admin/pages", {
             method: "POST",
@@ -46,6 +79,8 @@ export function PagesManager() {
           setError("");
         } catch (error) {
           setError((error as Error).message);
+        } finally {
+          setSaving(false);
         }
       }}
     >
@@ -54,27 +89,14 @@ export function PagesManager() {
           {ui.pages}
           <select
             value={data.slug}
+            disabled={saving}
             onChange={(event) => {
               const template = templatePages.find(
                 (page) => page.slug === event.target.value,
               )!;
-              const page = pages.find((page) => page.slug === template.slug);
-              setData(
-                page
-                  ? {
-                      ...page,
-                      metaTitle: page.metaTitle ?? "",
-                      metaDesc: page.metaDesc ?? "",
-                    }
-                  : {
-                      ...template,
-                      body: "",
-                      status: "DRAFT",
-                      metaTitle: "",
-                      metaDesc: "",
-                    },
-              );
+              setData(editablePage(template, pages));
               setNotice("");
+              setError("");
             }}
           >
             {templatePages.map((page) => (
@@ -98,7 +120,11 @@ export function PagesManager() {
       <RichEditor
         key={data.slug}
         value={data.body}
-        onChange={(body) => setData((current) => ({ ...current, body }))}
+        onChange={(body) =>
+          setData((current) =>
+            current?.slug === data.slug ? { ...current, body } : current,
+          )
+        }
       />
       <label>
         {ui.metaTitle}
@@ -129,7 +155,9 @@ export function PagesManager() {
           <option>ARCHIVED</option>
         </select>
       </label>
-      <button className="button">{ui.save}</button>
+      <button className="button" disabled={saving}>
+        {ui.save}
+      </button>
       {error && (
         <p role="alert" className="error">
           {error}
