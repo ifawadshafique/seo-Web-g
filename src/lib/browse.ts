@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "./prisma";
 import { publicWhere, postInclude } from "./publishing";
+import { articleCountry } from "./article-country";
 export type SearchParams = Record<string, string | string[] | undefined>;
 export const postsPerPage = 9;
 export const param = (params: SearchParams, key: string) =>
@@ -26,8 +27,33 @@ export async function browsePosts(
   if (category) where.category = { slug: category };
   const tag = scope?.tag || param(params, "tag");
   if (tag) where.tags = { some: { tag: { slug: tag } } };
-  const country = param(params, "country");
-  if (country) where.jobDetails = { country };
+  const country = param(params, "country").trim();
+  const articleCountries = prisma.post
+    .findMany({
+      where: { ...publicWhere(), contentType: "ARTICLE" },
+      select: { id: true, title: true },
+    })
+    .then((articles) =>
+      articles.map(({ id, title }) => ({
+        id,
+        country: articleCountry(title),
+      })),
+    );
+  if (country) {
+    where.OR = [
+      { jobDetails: { country: { equals: country, mode: "insensitive" } } },
+      {
+        id: {
+          in: (await articleCountries)
+            .filter(
+              (article) =>
+                article.country?.toLowerCase() === country.toLowerCase(),
+            )
+            .map((article) => article.id),
+        },
+      },
+    ];
+  }
   const age = param(params, "posted");
   if (age === "7" || age === "30") {
     where.publishedAt = {
@@ -36,24 +62,26 @@ export async function browsePosts(
     };
   }
   const sort = param(params, "sort") === "oldest" ? "asc" : "desc";
-  const [posts, total, categories, tags, countries] = await Promise.all([
-    prisma.post.findMany({
-      where,
-      include: postInclude,
-      orderBy: [{ publishedAt: sort }, { id: sort }],
-      skip: (page - 1) * postsPerPage,
-      take: postsPerPage,
-    }),
-    prisma.post.count({ where }),
-    prisma.category.findMany({ orderBy: { name: "asc" } }),
-    prisma.tag.findMany({ orderBy: { name: "asc" } }),
-    prisma.jobDetails.findMany({
-      where: { post: publicWhere(), country: { not: null } },
-      distinct: ["country"],
-      select: { country: true },
-      orderBy: { country: "asc" },
-    }),
-  ]);
+  const [posts, total, categories, tags, countries, articleLocations] =
+    await Promise.all([
+      prisma.post.findMany({
+        where,
+        include: postInclude,
+        orderBy: [{ publishedAt: sort }, { id: sort }],
+        skip: (page - 1) * postsPerPage,
+        take: postsPerPage,
+      }),
+      prisma.post.count({ where }),
+      prisma.category.findMany({ orderBy: { name: "asc" } }),
+      prisma.tag.findMany({ orderBy: { name: "asc" } }),
+      prisma.jobDetails.findMany({
+        where: { post: publicWhere(), country: { not: null } },
+        distinct: ["country"],
+        select: { country: true },
+        orderBy: { country: "asc" },
+      }),
+      articleCountries,
+    ]);
   return {
     posts,
     total,
@@ -61,6 +89,13 @@ export async function browsePosts(
     totalPages: Math.ceil(total / postsPerPage),
     categories,
     tags,
-    countries: countries.map((row) => row.country!).filter(Boolean),
+    countries: [
+      ...new Set(
+        [
+          ...countries.map((row) => row.country),
+          ...articleLocations.map((article) => article.country),
+        ].filter((name): name is string => Boolean(name)),
+      ),
+    ].sort((a, b) => a.localeCompare(b, "en")),
   };
 }
