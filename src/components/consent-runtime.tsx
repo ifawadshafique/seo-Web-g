@@ -1,6 +1,9 @@
 "use client";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { preconnect, preload } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
+const consentOrigin = "https://consent.cookiebot.com";
+const consentScript = consentOrigin + "/uc.js";
 type Consent = { statistics: boolean; marketing: boolean; tcfReady: boolean };
 type CookiebotSdk = {
   consent: { statistics: boolean; marketing: boolean };
@@ -62,6 +65,7 @@ export function ConsentRuntime({
   liveAds,
   nonce,
   administrator,
+  preloadConsent,
 }: {
   children: React.ReactNode;
   cookiebotId: string;
@@ -70,6 +74,7 @@ export function ConsentRuntime({
   liveAds: boolean;
   nonce: string;
   administrator: boolean;
+  preloadConsent: boolean;
 }) {
   const [consent, setConsent] = useState(empty);
   const [adScriptReady, setAdScriptReady] = useState(false);
@@ -80,6 +85,11 @@ export function ConsentRuntime({
   const previousConsent = useRef(empty);
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  if (preloadConsent && cookiebotId && !administrator) {
+    preconnect(consentOrigin);
+    preconnect("https://consentcdn.cookiebot.com");
+    preload(consentScript, { as: "script" });
+  }
   useEffect(() => {
     if (administrator || !cookiebotId) return;
     window.dataLayer = window.dataLayer ?? [];
@@ -151,7 +161,7 @@ export function ConsentRuntime({
     const loadConsent = () =>
       script(
         "Cookiebot",
-        "https://consent.cookiebot.com/uc.js",
+        consentScript,
         nonce,
         { "data-cbid": cookiebotId, "data-culture": "EN" },
         sync,

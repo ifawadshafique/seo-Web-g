@@ -20,7 +20,8 @@ export async function PublicFrame({ children }: { children: React.ReactNode }) {
     memberEnabled ? currentMember() : null,
   ]);
   const username = member?.email.split("@")[0] || "Account";
-  const nonce = (await headers()).get("x-nonce") ?? "";
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get("x-nonce") ?? "";
   const content = (
     <>
       <header className="site-header">
@@ -117,6 +118,7 @@ export async function PublicFrame({ children }: { children: React.ReactNode }) {
       liveAds={plan.contentEligible && plan.ads_mode === "live"}
       nonce={nonce}
       administrator={plan.administrator}
+      preloadConsent={requestHeaders.get("x-page-path") === "/"}
     >
       {content}
     </ConsentRuntime>
