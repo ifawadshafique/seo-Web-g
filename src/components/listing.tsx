@@ -10,7 +10,7 @@ import { savedJobSlugs } from "@/lib/saved-jobs";
 import { currentMember } from "@/lib/member-session";
 import { savedJobSignInPath } from "@/lib/saved-job-path";
 import { isGeneralJobPortal } from "@/lib/vacancy-url";
-import { isUnverifiedLead } from "@/lib/unverified-lead";
+import { isUnverifiedLead, publicPostTitle } from "@/lib/unverified-lead";
 import { SaveJobButton } from "./save-job-button";
 import { OptimizedImage } from "./optimized-image";
 import { imageUrl } from "@/lib/image-url";
@@ -70,7 +70,7 @@ export async function Listing({
       )}
       {hero ? (
         <section className="hero">
-          <h1>Find your next job</h1>
+          <h1>Explore overseas careers and job opportunities</h1>
           <p>Explore job opportunities around the world.</p>
         </section>
       ) : jobsPage ? (
@@ -293,7 +293,7 @@ export function ListingRow({
     <article className="directory-row post-card">
       <div className="directory-row-content">
         <h3>
-          <a href={`/${post.slug}`}>{post.title}</a>
+          <a href={`/${post.slug}`} target="_blank" rel="noopener noreferrer">{publicPostTitle(post)}</a>
         </h3>
         <p className="directory-employer">
           {portalOnly
@@ -369,6 +369,8 @@ export function ListingRow({
           <a
             className="button secondary directory-details"
             href={`/${post.slug}`}
+            target="_blank"
+            rel="noopener noreferrer"
             aria-label={`${job ? "Job details" : "Read article"}: ${post.title}`}
           >
             {job ? "Job details" : "Read article"}

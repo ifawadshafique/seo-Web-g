@@ -11,9 +11,10 @@ import { ListingRow } from "@/components/listing";
 import { cleanBody } from "@/lib/content-validation";
 import { siteSettings } from "@/lib/settings";
 import { ui } from "@/lib/ui-text";
+import { PolicySupplement } from "@/components/policy-supplement";
 import { AboutView } from "@/components/about-view";
 import { savedJobSlugs } from "@/lib/saved-jobs";
-import { isUnverifiedLead } from "@/lib/unverified-lead";
+import { isUnverifiedLead, publicPostTitle } from "@/lib/unverified-lead";
 type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props) {
   await connection();
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: Props) {
   });
   if (post)
     return pageMetadata({
-      title: post.metaTitle || post.title,
+      title: publicPostTitle(post, post.metaTitle || post.title),
       description: post.metaDescription || post.excerpt || post.body,
       path: "/" + slug,
       index: !post.noindex && !isUnverifiedLead(post),
@@ -68,6 +69,7 @@ export default async function Page({ params }: Props) {
           className="rich-content"
           dangerouslySetInnerHTML={{ __html: cleanBody(page.body) }}
         />
+        <PolicySupplement slug={slug} />
       </main>
     );
   }

@@ -1,17 +1,22 @@
 import { cleanBody } from "./content-validation";
 import { parseDocument, DomUtils } from "htmlparser2";
 import { imageUrl } from "./image-url";
-export function optimizeBodyImages(html: string) {
+export function optimizeBodyImages(html: string, openAllWebLinks = false) {
   const document = parseDocument(cleanBody(html));
   for (const link of DomUtils.getElementsByTagName("a", document.children, true)) {
-    const destination = URL.parse(link.attribs.href ?? "");
+    const href = link.attribs.href;
+    if (!href || href.startsWith("#")) continue;
+    const origin = URL.parse(process.env.SITE_URL ?? "https://www.workboardjobs.com")?.origin;
+    const destination = openAllWebLinks ? URL.parse(href, origin) : URL.parse(href);
     if (
       destination &&
       (destination.protocol === "https:" || destination.protocol === "http:") &&
-      destination.origin !== process.env.SITE_URL?.replace(/\/$/, "")
+      (openAllWebLinks || destination.origin !== origin)
     ) {
       link.attribs.target = "_blank";
-      link.attribs.rel = "nofollow noopener noreferrer";
+      link.attribs.rel = destination.origin === origin
+        ? "noopener noreferrer"
+        : "nofollow noopener noreferrer";
     }
   }
   for (const image of DomUtils.getElementsByTagName(

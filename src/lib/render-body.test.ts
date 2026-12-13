@@ -3,6 +3,15 @@ import { optimizeBodyImages } from "./render-body";
 import { cleanBody } from "./content-validation";
 
 describe("public body links", () => {
+  it("opens related job URLs while preserving fragment and email behavior", () => {
+    const html = optimizeBodyImages(
+      '<a href="/another-job">Apply for another job</a><a href="#details">Details</a><a href="mailto:jobs@example.com">Email</a>',
+      true,
+    );
+    expect(html).toContain('href="/another-job" rel="noopener noreferrer" target="_blank"');
+    expect(html.match(/target="_blank"/g)).toHaveLength(1);
+  });
+
   it("preserves contact emails and crawlable internal links", () => {
     const html = cleanBody(
       '<a href="mailto:hello@example.com">Email</a> <a href="/search">Jobs</a> <a href="javascript:alert(1)">Unsafe</a>',

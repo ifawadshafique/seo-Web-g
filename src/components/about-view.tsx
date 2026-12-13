@@ -72,9 +72,15 @@ export function AboutView({ title, body }: { title: string; body: string }) {
           <div className="about-intro">
             <h2>Find work wherever you’re looking</h2>
             <p>
-              Workboard is an independent job directory. Browse opportunities
-              around the world and check what each role requires before
-              applying.
+              Workboard is an independent directory for overseas job listings
+              and career guides. Use guides to research a role and use the
+              original employer or recruitment portal to confirm and apply for
+              a vacancy.
+            </p>
+            <p>
+              If a source has changed, an application link is broken, or a
+              role has closed, use the report link on the listing or contact
+              Workboard with the page URL and the correction.
             </p>
           </div>
           <Image

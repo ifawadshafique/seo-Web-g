@@ -5,7 +5,7 @@ import { AdPlacement } from "./ad-placement";
 import { wordCount } from "@/lib/content-validation";
 import { optimizeBodyImages, splitBodyForAds } from "@/lib/render-body";
 import { JsonLd } from "./json-ld";
-import { postSchema, breadcrumbSchema } from "@/lib/seo";
+import { articleAuthor, postSchema, breadcrumbSchema } from "@/lib/seo";
 import { OptimizedImage as Image } from "./optimized-image";
 import { FullPost } from "@/lib/publishing";
 import { cleanBody } from "@/lib/content-validation";
@@ -18,7 +18,7 @@ import { ui } from "@/lib/ui-text";
 import { ShareButtons } from "./share-buttons";
 import { SaveJobButton } from "./save-job-button";
 import { isGeneralJobPortal } from "@/lib/vacancy-url";
-import { isUnverifiedLead } from "@/lib/unverified-lead";
+import { isUnverifiedLead, publicPostTitle } from "@/lib/unverified-lead";
 export function PostView({
   post,
   timezone = "Asia/Karachi",
@@ -64,7 +64,7 @@ export function PostView({
                 name: post.category.name,
                 path: "/category/" + post.category.slug,
               },
-              { name: post.title, path: "/" + post.slug },
+              { name: publicPostTitle(post), path: "/" + post.slug },
             ])}
           />
         </>
@@ -75,7 +75,7 @@ export function PostView({
         <span>/</span>
         <a href={`/category/${post.category.slug}`}>{post.category.name}</a>
         <span>/</span>
-        <span>{post.title}</span>
+        <span>{publicPostTitle(post)}</span>
       </nav>
       <div className="detail-heading">
         <span className="eyebrow">
@@ -85,10 +85,10 @@ export function PostView({
               ? post.category.name
               : "Career journal"}
         </span>
-        <h1>{post.title}</h1>
+        <h1>{publicPostTitle(post)}</h1>
         <p className="detail-excerpt">{post.excerpt}</p>
         <div className="detail-meta">
-          <span>{job?.employerName || post.author.name}</span>
+          <span>{job?.employerName || articleAuthor(post.author.name).name}</span>
           {location && <span>{location}</span>}
           {employment && <span>{employment}</span>}
           {post.publishedAt && (
@@ -219,7 +219,7 @@ export function PostView({
           <div className="rich-content article-body">
             <div
               dangerouslySetInnerHTML={{
-                __html: optimizeBodyImages(parts.first),
+                __html: optimizeBodyImages(parts.first, post.contentType === "JOB"),
               }}
             />
             {!preview && <AdPlacement name="in-article-1" />}
@@ -227,20 +227,20 @@ export function PostView({
               <>
                 <div
                   dangerouslySetInnerHTML={{
-                    __html: optimizeBodyImages(parts.beforeMiddle),
+                    __html: optimizeBodyImages(parts.beforeMiddle, post.contentType === "JOB"),
                   }}
                 />
                 {!preview && <AdPlacement name="in-article-2" />}
                 <div
                   dangerouslySetInnerHTML={{
-                    __html: optimizeBodyImages(parts.afterMiddle),
+                    __html: optimizeBodyImages(parts.afterMiddle, post.contentType === "JOB"),
                   }}
                 />
               </>
             ) : (
               <div
                 dangerouslySetInnerHTML={{
-                  __html: optimizeBodyImages(parts.rest),
+                  __html: optimizeBodyImages(parts.rest, post.contentType === "JOB"),
                 }}
               />
             )}
@@ -265,7 +265,7 @@ export function PostView({
             </a>
           )}
           <Suspense fallback={null}>
-            <ShareButtons url={url} title={post.title} />
+            <ShareButtons url={url} title={publicPostTitle(post)} />
           </Suspense>
         </div>
       </div>

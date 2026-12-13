@@ -5,7 +5,7 @@ import type { FullPost } from "./publishing";
 import { cleanBody, plainText } from "./content-validation";
 import { publicIndexingEnabled } from "./public-indexing";
 import { isGeneralJobPortal } from "./vacancy-url";
-import { isUnverifiedLead } from "./unverified-lead";
+import { isUnverifiedLead, publicPostTitle } from "./unverified-lead";
 countries.registerLocale(english);
 export function siteOrigin() {
   return new URL(process.env.SITE_URL ?? "http://localhost:3000").origin;
@@ -125,6 +125,12 @@ export function breadcrumbSchema(items: { name: string; path: string }[]) {
     })),
   };
 }
+export function articleAuthor(name: string) {
+  return name.toLowerCase() === "samiullahsardar486"
+    ? { "@type": "Organization", name: "Workboard Editorial Team" }
+    : { "@type": "Person", name };
+}
+
 export function postSchema(post: FullPost, now = new Date()) {
   if (
     post.status !== "PUBLISHED" ||
@@ -140,11 +146,11 @@ export function postSchema(post: FullPost, now = new Date()) {
     return {
       "@context": "https://schema.org",
       "@type": "Article",
-      headline: post.title,
+      headline: publicPostTitle(post),
       description: post.excerpt ?? undefined,
       datePublished: post.publishedAt.toISOString(),
       dateModified: post.updatedAt.toISOString(),
-      author: { "@type": "Person", name: post.author.name },
+      author: articleAuthor(post.author.name),
       mainEntityOfPage: url,
       ...(post.featuredMedia
         ? { image: absoluteUrl(post.featuredMedia.url) }
