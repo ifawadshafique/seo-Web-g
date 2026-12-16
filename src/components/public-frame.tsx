@@ -8,7 +8,6 @@ import { ConsentRuntime } from "./consent-runtime";
 import { AdPlacement } from "./ad-placement";
 import { connection } from "next/server";
 import { OptimizedImage as Image } from "./optimized-image";
-import BrandImage from "next/image";
 import { siteSettings } from "@/lib/settings";
 import { ui, templatePages } from "@/lib/ui-text";
 export async function PublicFrame({ children }: { children: React.ReactNode }) {
@@ -34,7 +33,7 @@ export async function PublicFrame({ children }: { children: React.ReactNode }) {
               height={40}
             />
           ) : (
-            <BrandImage
+            <Image
               className="site-brand-logo"
               src="/workboard-logo-transparent.webp"
               alt={settings.site_name}

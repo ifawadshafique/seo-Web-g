@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { OptimizedImage as Image } from "./optimized-image";
 /* eslint-disable @next/next/no-html-link-for-pages -- Public pages use full-document navigation. */
 import { cleanBody } from "@/lib/content-validation";
 import { DomUtils, parseDocument } from "htmlparser2";

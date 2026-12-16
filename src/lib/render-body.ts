@@ -41,13 +41,9 @@ export function optimizeBodyImages(html: string, openAllWebLinks = false) {
     const url = imageUrl(source);
     image.attribs = {
       ...image.attribs,
-      src: `/_next/image?url=${encodeURIComponent(url)}&w=1080&q=75`,
-      srcset: [640, 1080, 1920]
-        .map(
-          (size) =>
-            `/_next/image?url=${encodeURIComponent(url)}&w=${size}&q=75 ${size}w`,
-        )
-        .join(", "),
+      src: url,
+      // Do not emit /_next/image URLs: those consume Vercel transformation quota.
+      srcset: undefined,
       sizes: "(max-width: 800px) 90vw, 760px",
       loading: "lazy",
       decoding: "async",
