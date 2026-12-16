@@ -42,12 +42,12 @@ export function optimizeBodyImages(html: string, openAllWebLinks = false) {
     image.attribs = {
       ...image.attribs,
       src: url,
-      // Do not emit /_next/image URLs: those consume Vercel transformation quota.
-      srcset: undefined,
       sizes: "(max-width: 800px) 90vw, 760px",
       loading: "lazy",
       decoding: "async",
     };
+    // Do not emit /_next/image URLs: those consume Vercel transformation quota.
+    delete image.attribs.srcset;
   }
   return DomUtils.getInnerHTML(document);
 }
