@@ -11,6 +11,7 @@ import { FullPost } from "@/lib/publishing";
 import { cleanBody } from "@/lib/content-validation";
 import { scamNotice } from "@/lib/content-shared";
 import { ui } from "@/lib/ui-text";
+import { isGeneralJobPortal } from "@/lib/vacancy-url";
 import { ShareButtons } from "./share-buttons";
 export function PostView({
   post,
@@ -177,7 +178,8 @@ export function PostView({
             {!expired && (
               <a
                 className="button"
-                data-apply-link="true"
+                data-job-search-link={isGeneralJobPortal(job.applicationUrl) ? "true" : undefined}
+                data-verified-vacancy-link={!isGeneralJobPortal(job.applicationUrl) ? "true" : undefined}
                 href={job.applicationUrl}
                 rel="nofollow noopener noreferrer"
                 target="_blank"

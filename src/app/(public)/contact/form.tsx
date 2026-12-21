@@ -2,6 +2,9 @@
 import { useState } from "react";
 import { api } from "@/lib/client-api";
 import { ui } from "@/lib/ui-text";
+declare global {
+  interface Window { gtag?: (...args: unknown[]) => void; }
+}
 export function ContactForm() {
   const [startedAt] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
@@ -25,6 +28,9 @@ export function ContactForm() {
           });
           setNotice(ui.contactSaved);
           form.reset();
+          window.gtag?.("event", "successful_contact_submission", {
+            page_path: window.location.pathname,
+          });
         } catch (error) {
           setError((error as Error).message);
         } finally {
