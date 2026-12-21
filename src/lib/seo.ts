@@ -3,6 +3,7 @@ import countries from "i18n-iso-countries";
 import english from "i18n-iso-countries/langs/en.json";
 import type { FullPost } from "./publishing";
 import { cleanBody, plainText } from "./content-validation";
+import { isGeneralJobPortal } from "./vacancy-url";
 countries.registerLocale(english);
 export function siteOrigin() {
   return new URL(process.env.SITE_URL ?? "http://localhost:3000").origin;
@@ -139,6 +140,7 @@ export function postSchema(post: FullPost, now = new Date()) {
     !job.employerName.trim() ||
     !job.location?.trim() ||
     !code ||
+    isGeneralJobPortal(job.applicationUrl) ||
     !job.linkAttestedAt ||
     !job.linkAttestedBy ||
     !/^https:\/\//.test(job.applicationUrl) ||

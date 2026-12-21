@@ -179,7 +179,13 @@ export function PostView({
               <a
                 className="button"
                 data-job-search-link={isGeneralJobPortal(job.applicationUrl) ? "true" : undefined}
-                data-verified-vacancy-link={!isGeneralJobPortal(job.applicationUrl) ? "true" : undefined}
+                data-verified-vacancy-link={
+                  !preview &&
+                  job.verificationStatus === "VERIFIED" &&
+                  !isGeneralJobPortal(job.applicationUrl)
+                    ? "true"
+                    : undefined
+                }
                 href={job.applicationUrl}
                 rel="nofollow noopener noreferrer"
                 target="_blank"

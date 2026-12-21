@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "@/lib/client-api";
 import { ui } from "@/lib/ui-text";
 declare global {
@@ -7,6 +7,7 @@ declare global {
 }
 export function ContactForm() {
   const [startedAt] = useState(() => Date.now());
+  const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -15,7 +16,10 @@ export function ContactForm() {
       className="panel field-stack contact-form"
       onSubmit={async (event) => {
         event.preventDefault();
+        if (inFlight.current) return;
+        inFlight.current = true;
         setBusy(true);
+        setNotice("");
         setError("");
         const form = event.currentTarget;
         try {
@@ -28,12 +32,15 @@ export function ContactForm() {
           });
           setNotice(ui.contactSaved);
           form.reset();
-          window.gtag?.("event", "successful_contact_submission", {
-            page_path: window.location.pathname,
-          });
+          if (window.Cookiebot?.consent.statistics) {
+            window.gtag?.("event", "successful_contact_submission", {
+              page_path: window.location.pathname,
+            });
+          }
         } catch (error) {
           setError((error as Error).message);
         } finally {
+          inFlight.current = false;
           setBusy(false);
         }
       }}

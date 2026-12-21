@@ -1,20 +1,8 @@
 "use client";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-const generalJobPortalHosts = new Set([
-  "francetravail.fr",
-  "workforceaustralia.gov.au",
-  "jobbank.gc.ca",
-  "eures.europa.eu",
-]);
-function isGeneralJobPortal(url: string) {
-  try {
-    const host = new URL(url).hostname.replace(/^www\./, "");
-    return [...generalJobPortalHosts].some((known) => host === known || host.endsWith(`.${known}`));
-  } catch {
-    return false;
-  }
-}
+import { isArticleJobSearch, isGeneralJobPortal } from "@/lib/vacancy-url";
+
 type Consent = { statistics: boolean; marketing: boolean; tcfReady: boolean };
 type CookiebotSdk = {
   consent: { statistics: boolean; marketing: boolean };
@@ -205,17 +193,17 @@ export function ConsentRuntime({
       },
     );
     const click = (event: MouseEvent) => {
-      const anchor = (event.target as Element)?.closest?.(
-        "a[data-job-search-link], a[data-verified-vacancy-link]",
-      ) as HTMLAnchorElement | null;
-      if (!anchor) return;
-      const url = new URL(anchor.href);
-      const inArticleBody = Boolean(anchor.closest(".post-body"));
-      const label = anchor.textContent?.toLowerCase() ?? "";
-      const generalSearch = anchor.dataset.jobSearchLink ||
-        (!anchor.dataset.verifiedVacancyLink && inArticleBody && isGeneralJobPortal(url.href));
-      const verifiedVacancy = anchor.dataset.verifiedVacancyLink ||
-        (!anchor.dataset.jobSearchLink && inArticleBody && /apply|vacanc|job search/.test(label));
+      const anchor = (event.target as Element | null)?.closest?.("a[href]") as
+        | HTMLAnchorElement
+        | null
+        | undefined;
+      if (!anchor || !window.Cookiebot?.consent.statistics) return;
+      const url = URL.parse(anchor.href);
+      if (!url || url.protocol !== "https:") return;
+      const generalSearch = anchor.dataset.jobSearchLink === "true" ||
+        (anchor.closest(".post-body") && isArticleJobSearch(url));
+      const verifiedVacancy = anchor.dataset.verifiedVacancyLink === "true" &&
+        !isGeneralJobPortal(url.href);
       if (!generalSearch && !verifiedVacancy) return;
       window.gtag?.("event", generalSearch
         ? "general_job_search_click"

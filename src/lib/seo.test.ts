@@ -38,8 +38,8 @@ const post = {
     employmentType: "Full-time",
     jobStatus: "OPEN",
     closingDate: new Date("2026-11-20T10:00:00Z"),
-    applicationUrl: "https://example.com/jobs",
-    sourceUrl: "https://example.com/jobs",
+    applicationUrl: "https://example.com/jobs/welder-123",
+    sourceUrl: "https://example.com/jobs/welder-123",
     linkAttestedAt: now,
     linkAttestedBy: "1",
     salaryMin: 100,
@@ -59,6 +59,9 @@ describe("search schema", () => {
       },
       employmentType: "FULL_TIME",
     });
+  });
+  it("does not label a general portal search as a single vacancy", () => {
+    expect(postSchema({ ...post, jobDetails: { ...post.jobDetails!, applicationUrl: "https://www.workforceaustralia.gov.au/individuals/jobs/search" } }, now)).toBeNull();
   });
   it("omits closed, invalid, private, and noindex job schema", () => {
     expect(postSchema(post, new Date("2026-11-21"))).toBeNull();
