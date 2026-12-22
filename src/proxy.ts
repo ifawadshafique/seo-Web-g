@@ -1,16 +1,94 @@
 import { authorizedImageSource } from "./lib/image-url";
 import { authenticatedCronRequest } from "./lib/cron-auth";
-import { randomBytes } from "node:crypto";
-import prisma from "./lib/prisma";
+import { createHash, randomBytes } from "node:crypto";
 import {
   NextResponse,
   type NextRequest,
   type NextFetchEvent,
 } from "next/server";
-import { cspPolicy } from "./lib/csp";
-import { effectiveCspMode, observeCsp } from "./lib/csp-audit";
-import { recordTraffic } from "./lib/traffic";
+import { cspPolicy, policyHash, stagingEvidenceValid } from "./lib/csp";
 import { publicIndexingEnabled } from "./lib/public-indexing";
+// Hosted Neon SQL-over-HTTPS transport, specific to the Netlify recovery branch.
+// Its edge runtime cannot package Prisma/pg's Node-only external modules.
+// This endpoint and credential are derived only from server configuration,
+// never from request data. All user-derived values are bound SQL parameters.
+async function query<T extends unknown[]>(sql: string, params: (string | null)[] = []): Promise<T[]> {
+  const conn = process.env.DATABASE_URL;
+  if (!conn) throw new Error("DATABASE_URL is required");
+  const db = new URL(conn);
+  if (!/^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$/i.test(db.hostname) ||
+      !["postgres:", "postgresql:"].includes(db.protocol) || !db.password)
+    throw new Error("Expected a configured Neon PostgreSQL URL");
+  const endpoint = "https://api." + db.hostname.split(".").slice(1).join(".") + "/sql";
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Neon-Connection-String": conn,
+      "Neon-Raw-Text-Output": "true",
+      "Neon-Array-Mode": "true",
+    },
+    body: JSON.stringify({ query: sql, params }),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error("Database query failed (" + response.status + ")");
+  const result = await response.json() as { rows?: T[] };
+  if (!Array.isArray(result.rows)) throw new Error("Invalid database response");
+  return result.rows;
+}
+function truthy(value: unknown) {
+  return value === true || value === "t" || value === "true";
+}
+const currentPolicyHash = () => policyHash(cspPolicy("NONCE"));
+async function effectiveCspMode() {
+  const environment = process.env.APP_ENV ?? "local";
+  if (process.env.CSP_MODE === "off" && environment === "local") return "off";
+  if (process.env.CSP_MODE !== "enforce") return "report-only";
+  const hash = currentPolicyHash();
+  if (environment === "production")
+    return stagingEvidenceValid(process.env.CSP_STAGING_EVIDENCE, hash) ? "enforce" : "report-only";
+  if (environment !== "staging") return "report-only";
+  const [row] = await query<[unknown]>(`
+    SELECT (a."reviewedAt" IS NOT NULL
+      AND a."startedAt" <= CURRENT_TIMESTAMP - INTERVAL '7 days'
+      AND a."lastSeenAt" > CURRENT_TIMESTAMP - INTERVAL '10 minutes'
+      AND NOT EXISTS (
+        SELECT 1 FROM "CspViolation" v
+        WHERE v."policyHash"=$1 AND v."reviewedAt" IS NULL
+          AND v."lastSeenAt">=a."startedAt"
+      ))
+    FROM "CspAudit" a WHERE a.id=$2`, [hash, environment + "-" + hash]);
+  return truthy(row?.[0]) ? "enforce" : "report-only";
+}
+async function observeCsp() {
+  if (process.env.CSP_MODE === "off" && process.env.APP_ENV === "local") return;
+  const environment = process.env.APP_ENV ?? "local", hash = currentPolicyHash();
+  // Single atomic upsert preserves the original audit reset after an interruption.
+  await query(`
+    INSERT INTO "CspAudit" (id, environment, "policyHash") VALUES ($1,$2,$3)
+    ON CONFLICT (id) DO UPDATE SET
+      "lastSeenAt"=CURRENT_TIMESTAMP,
+      "startedAt"=CASE WHEN CURRENT_TIMESTAMP-"CspAudit"."lastSeenAt">INTERVAL '10 minutes' THEN CURRENT_TIMESTAMP ELSE "CspAudit"."startedAt" END,
+      "reviewedAt"=CASE WHEN CURRENT_TIMESTAMP-"CspAudit"."lastSeenAt">INTERVAL '10 minutes' THEN NULL ELSE "CspAudit"."reviewedAt" END,
+      "reviewedBy"=CASE WHEN CURRENT_TIMESTAMP-"CspAudit"."lastSeenAt">INTERVAL '10 minutes' THEN NULL ELSE "CspAudit"."reviewedBy" END,
+      "reviewNote"=CASE WHEN CURRENT_TIMESTAMP-"CspAudit"."lastSeenAt">INTERVAL '10 minutes' THEN NULL ELSE "CspAudit"."reviewNote" END
+    `,[environment + "-" + hash, environment, hash]);
+}
+async function recordTraffic(kind: "NOT_FOUND" | "REDIRECT", value: string, status: number, target?: string) {
+  let path = "/other";
+  try {
+    const candidate = new URL(value, "http://internal").pathname;
+    if (candidate.length <= 200 && /^\/[a-zA-Z0-9_./%-]*$/.test(candidate)) path = candidate;
+  } catch { /* never log unvalidated paths */ }
+  if (/^\/(api|admin|login|report)(\/|$)/.test(path)) return;
+  const key = createHash("sha256").update(kind + ":" + path + ":" + (target ?? "")).digest("hex");
+  await query(`INSERT INTO "TrafficEvent" (key,kind,path,status,target)
+    VALUES ($1,$2,$3,$4::int,$5) ON CONFLICT (key) DO UPDATE
+    SET hits="TrafficEvent".hits+1, "lastSeenAt"=CURRENT_TIMESTAMP`,
+    [key, kind, path, String(status), target ?? null]);
+}
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const path = request.nextUrl.pathname,
     appEnv = process.env.APP_ENV ?? "local";
@@ -108,51 +186,26 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     !/^\/(admin|login|account|contact|search|404|feed)\/?$/.test(path)
   ) {
     const fromPath = path.replace(/\/$/, "");
-    const redirect = await prisma.redirect.findUnique({ where: { fromPath } });
-    if (
-      redirect &&
-      redirect.toPath.startsWith("/") &&
-      !redirect.toPath.startsWith("//")
-    ) {
-      event.waitUntil(
-        recordTraffic("REDIRECT", fromPath, 301, redirect.toPath).catch(
-          () => {},
-        ),
-      );
-      return finish(
-        NextResponse.redirect(new URL(redirect.toPath, request.url), 301),
-      );
+    // One parameterized lookup covers redirects and published content.
+    const [row] = await query<[string | null, unknown]>(`
+      SELECT (SELECT to_path FROM "Redirect" WHERE from_path=$1),
+        (EXISTS (SELECT 1 FROM "Post" WHERE slug=$2 AND status='PUBLISHED'
+          AND deleted_at IS NULL AND published_at<=CURRENT_TIMESTAMP)
+        OR EXISTS (SELECT 1 FROM "Page" WHERE slug=$2 AND status='PUBLISHED'))
+      `, [fromPath, fromPath.slice(1)]);
+    const target = row?.[0];
+    if (target && target.startsWith("/") && !target.startsWith("//")) {
+      event.waitUntil(recordTraffic("REDIRECT", fromPath, 301, target).catch(() => {}));
+      return finish(NextResponse.redirect(new URL(target, request.url), 301));
     }
-    const [post, page] = await Promise.all([
-      prisma.post.findFirst({
-        where: {
-          slug: fromPath.slice(1),
-          status: "PUBLISHED",
-          deletedAt: null,
-          publishedAt: { lte: new Date() },
-        },
-        select: { id: true },
-      }),
-      prisma.page.findFirst({
-        where: { slug: fromPath.slice(1), status: "PUBLISHED" },
-        select: { id: true },
-      }),
-    ]);
-    if (!post && !page) return missing();
+    if (!truthy(row?.[1])) return missing();
   }
   const hub = /^\/(category|tag)\/([a-z0-9-]+)\/?$/.exec(path);
   if (hub) {
-    const term =
-      hub[1] === "category"
-        ? await prisma.category.findUnique({
-            where: { slug: hub[2] },
-            select: { id: true },
-          })
-        : await prisma.tag.findUnique({
-            where: { slug: hub[2] },
-            select: { id: true },
-          });
-    if (!term) return missing();
+    const [row] = await query<[unknown]>(hub[1] === "category"
+      ? 'SELECT EXISTS (SELECT 1 FROM "Category" WHERE slug=$1)'
+      : 'SELECT EXISTS (SELECT 1 FROM "Tag" WHERE slug=$1)', [hub[2]]);
+    if (!truthy(row?.[0])) return missing();
   }
   const response = NextResponse.next({ request: { headers: incoming } });
   if (
