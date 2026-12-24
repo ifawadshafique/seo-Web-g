@@ -34,7 +34,7 @@ async function query<T extends unknown[]>(
 
   const directRef = /^db\.([a-z]{20})\.supabase\.co$/i.exec(db.hostname)?.[1];
   const pooledRef = /^[a-z0-9-]+\.pooler\.supabase\.com$/i.test(db.hostname)
-    ? /^postgres\.([a-z]{20})$/i.exec(db.username)?.[1]
+    ? /^(?:postgres|workboard_app_[0-9]{8})\.([a-z]{20})$/i.exec(db.username)?.[1]
     : undefined;
   const project = directRef ?? pooledRef;
   if (project) {
