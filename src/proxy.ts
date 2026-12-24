@@ -9,6 +9,7 @@ import {
 import { cspPolicy, policyHash, stagingEvidenceValid } from "./lib/csp";
 import { publicIndexingEnabled } from "./lib/public-indexing";
 import { localProxyQuery } from "@/lib/proxy-local-db";
+import { canUseLocalProxyDatabase } from "./lib/proxy-local-policy";
 // Netlify edge middleware cannot use the Node PostgreSQL driver. Keep the
 // Neon HTTP implementation for rollback and use a narrowly scoped HTTPS RPC
 // schema on Supabase. Never send arbitrary SQL to Supabase.
@@ -64,7 +65,7 @@ async function query<T extends unknown[]>(
     return rows as T[];
   }
 
-  if (process.env.APP_ENV === "local" && ["localhost", "127.0.0.1", "[::1]"].includes(db.hostname))
+  if (canUseLocalProxyDatabase(db))
     return localProxyQuery<T>(conn, sql, params);
 
   if (!/^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$/i.test(db.hostname))

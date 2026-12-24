@@ -26,6 +26,7 @@ const env = {
   DIRECT_URL: dbUrl.toString(),
   SITE_URL: "http://localhost:3103",
   APP_ENV: "staging",
+  WORKBOARD_LOCAL_TEST_DB: "phase3",
   MEDIA_STORAGE: "s3",
   BLOB_READ_WRITE_TOKEN: "",
   STAGING_BASIC_AUTH: "phase3:local-test-only",
