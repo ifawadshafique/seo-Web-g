@@ -130,6 +130,14 @@ describe("Supabase protected edge RPC transport", () => {
     expect(init.headers).toMatchObject({ "Content-Profile": "workboard_edge", apikey: "sb_secret_fake-test-only" });
     expect(JSON.parse(String(init.body))).toEqual({ p_path: "/published-job", p_slug: "published-job" });
   });
+  it("supports the restricted Workboard application role on the Supabase pooler", async () => {
+    const mock = mockSupabase([[null, true]]);
+    vi.stubEnv("DATABASE_URL", "postgresql://workboard_app_20261224.abcdefghijklmnopqrst:fake@aws-0-ap-northeast-2.pooler.supabase.com:6543/postgres?sslmode=require");
+    const response = await proxy(request("https://jobs.example/published-job"), event());
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    const call = mock.mock.calls.find(([url]) => url.endsWith("/slug_lookup"))!;
+    expect(call[0]).toBe("https://abcdefghijklmnopqrst.supabase.co/rest/v1/rpc/slug_lookup");
+  });
   it("retains real 404 handling and local 301 redirects", async () => {
     mockSupabase([[null, false]]);
     const missing = await proxy(request("https://jobs.example/missing-job"), event());
