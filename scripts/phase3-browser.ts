@@ -71,11 +71,17 @@ async function main() {
       assert.ok(await serverPage.locator(".post-card").first().isVisible());
     }
     const featured = serverPage.locator("img.detail-image");
-    assert.match(
-      (await featured.getAttribute("src")) ?? "",
-      /^\/_next\/image\?/,
-    );
-    assert.ok(await featured.getAttribute("srcset"));
+    // Direct signed WebP delivery is intentional on the free hosting plan.
+    const imageSource = new URL((await featured.getAttribute("src")) ?? "", origin);
+    assert.equal(imageSource.origin, origin);
+    assert.match(imageSource.pathname, /^\/api\/media\/[a-f0-9-]+\.webp$/);
+    assert.match(imageSource.searchParams.get("signature") ?? "", /^[a-f0-9]{64}$/);
+    assert.ok(Number(imageSource.searchParams.get("expires")) > Date.now() / 1000);
+    assert.equal(await featured.getAttribute("srcset"), null);
+    assert.equal(await featured.getAttribute("loading"), "eager");
+    assert.equal(await featured.getAttribute("fetchpriority"), "high");
+    assert.equal(await featured.getAttribute("width"), "1600");
+    assert.equal(await featured.getAttribute("height"), "900");
     await featured.evaluate((image) => {
       if (
         !(image instanceof HTMLImageElement) ||
@@ -83,7 +89,7 @@ async function main() {
         !image.naturalWidth
       )
         throw new Error(
-          "Server-rendered optimized featured image did not load",
+          "Server-rendered signed featured image did not load",
         );
     });
     await serverOnly.close();

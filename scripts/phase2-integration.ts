@@ -276,8 +276,8 @@ async function main() {
         country: "Example Country",
         workplaceType: "On-site",
         employmentType: "FULL_TIME",
-        applicationUrl: "https://example.com",
-        sourceUrl: "https://example.com",
+        applicationUrl: "https://example.com/jobs/welding-123",
+        sourceUrl: "https://example.com/jobs/welding-123",
         attested: true,
       },
     },
@@ -286,6 +286,7 @@ async function main() {
   const vacancyHtml = await (await call("/welding-opportunity")).text();
   assert.ok(vacancyHtml.includes("Example Employer"));
   assert.ok(vacancyHtml.includes("Never pay for an interview"));
+  assert.ok(vacancyHtml.includes('data-apply-link="true"'));
   await prisma.jobDetails.update({
     where: { postId: vacancy.post.id },
     data: { closingDate: due },
@@ -319,10 +320,13 @@ async function main() {
     });
   const firstPage = await (await call("/category/test-country")).text();
   assert.equal(
-    (firstPage.match(/<article class="post-card">/g) ?? []).length,
-    12,
+    (firstPage.match(/<article class="[^"]*\bpost-card\b[^"]*">/g) ?? []).length,
+    9,
   );
-  assert.equal((await call("/category/test-country?page=2")).status, 200);
+  const secondPage = await call("/category/test-country?page=2");
+  assert.equal(secondPage.status, 200);
+  const secondPageHtml = await secondPage.text();
+  assert.ok((secondPageHtml.match(/<article class="[^"]*\bpost-card\b[^"]*">/g) ?? []).length > 0);
   const start = performance.now();
   assert.equal((await call("/search?q=quasarengineering")).status, 200);
   assert.ok(

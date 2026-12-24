@@ -4,8 +4,8 @@ import type { ImageProps } from "next/image";
 // transformations, which have a finite quota on the free plan.
 export function OptimizedImage({ preload: eager, ...input }: ImageProps) {
   const { src, ...props } = input as Omit<ImageProps, "src"> & { src: string };
-  // eslint-disable-next-line @next/next/no-img-element -- deliberate direct delivery to avoid transformation quota.
   return (
+    // eslint-disable-next-line @next/next/no-img-element -- deliberate direct delivery to avoid transformation quota.
     <img
       {...props}
       src={src}

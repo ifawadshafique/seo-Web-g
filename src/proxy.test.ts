@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, type NextFetchEvent } from "next/server";
+const mockedLocalQuery = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/proxy-local-db", () => ({ localProxyQuery: mockedLocalQuery }));
 vi.mock("./lib/prisma", () => ({ default: {} }));
 vi.mock("./lib/csp-audit", () => ({
   effectiveCspMode: async () => "report-only",
@@ -98,5 +100,67 @@ describe("public website domain redirects", () => {
     expect(production.headers.get("location")).toBe(
       "https://jobs.example/login",
     );
+  });
+});
+
+
+describe("Supabase protected edge RPC transport", () => {
+  function mockSupabase(slugReply: unknown) {
+    setup();
+    vi.stubEnv("APP_ENV", "production");
+    vi.stubEnv("DATABASE_URL", "postgresql://postgres.abcdefghijklmnopqrst:fake@aws-0-ap-northeast-2.pooler.supabase.com:6543/postgres?sslmode=require");
+    vi.stubEnv("SUPABASE_EDGE_KEY", "sb_secret_fake-test-only");
+    vi.stubEnv("CSP_MODE", "report-only");
+    const fetchMock = vi.fn(async (input: string, _init?: RequestInit) => {
+      void _init;
+      const name = new URL(input).pathname.split("/").pop();
+      return new Response(JSON.stringify(name === "slug_lookup" ? slugReply : []), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+  afterEach(() => vi.unstubAllGlobals());
+  it("uses the fixed RPC name, scoped schema and parameterized path for published pages", async () => {
+    const mock = mockSupabase([[null, true]]);
+    const response = await proxy(request("https://jobs.example/published-job"), event());
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    const call = mock.mock.calls.find(([url]) => url.endsWith("/slug_lookup"))!;
+    expect(call[0]).toBe("https://abcdefghijklmnopqrst.supabase.co/rest/v1/rpc/slug_lookup");
+    const init = call[1]!;
+    expect(init.headers).toMatchObject({ "Content-Profile": "workboard_edge", apikey: "sb_secret_fake-test-only" });
+    expect(JSON.parse(String(init.body))).toEqual({ p_path: "/published-job", p_slug: "published-job" });
+  });
+  it("retains real 404 handling and local 301 redirects", async () => {
+    mockSupabase([[null, false]]);
+    const missing = await proxy(request("https://jobs.example/missing-job"), event());
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("x-robots-tag")).toContain("noindex");
+    mockSupabase([["/new-job", true]]);
+    const moved = await proxy(request("https://jobs.example/old-job"), event());
+    expect(moved.status).toBe(301);
+    expect(moved.headers.get("location")).toBe("https://jobs.example/new-job");
+  });
+});
+
+describe("local PostgreSQL proxy transport", () => {
+  afterEach(() => mockedLocalQuery.mockReset());
+  it("uses a loopback database only in local mode", async () => {
+    setup();
+    vi.stubEnv("APP_ENV", "local");
+    vi.stubEnv("DATABASE_URL", "postgresql://postgres:dummy@localhost:5432/seo_phase2_test");
+    vi.stubEnv("CSP_MODE", "off");
+    mockedLocalQuery.mockResolvedValue([[null, false]]);
+    const response = await proxy(request("https://jobs.example/missing-job"), event());
+    expect(response.status).toBe(404);
+    expect(mockedLocalQuery).toHaveBeenCalledWith(
+      "postgresql://postgres:dummy@localhost:5432/seo_phase2_test",
+      expect.stringContaining("SELECT"),
+      ["/missing-job", "missing-job"],
+    );
+    mockedLocalQuery.mockClear();
+    vi.stubEnv("APP_ENV", "production");
+    await expect(proxy(request("https://jobs.example/missing-job"), event()))
+      .rejects.toThrow("Unsupported PostgreSQL edge transport");
+    expect(mockedLocalQuery).not.toHaveBeenCalled();
   });
 });
