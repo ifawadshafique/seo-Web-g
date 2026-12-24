@@ -8,17 +8,63 @@ import {
 } from "next/server";
 import { cspPolicy, policyHash, stagingEvidenceValid } from "./lib/csp";
 import { publicIndexingEnabled } from "./lib/public-indexing";
-// Hosted Neon SQL-over-HTTPS transport, specific to the Netlify recovery branch.
-// Its edge runtime cannot package Prisma/pg's Node-only external modules.
-// This endpoint and credential are derived only from server configuration,
-// never from request data. All user-derived values are bound SQL parameters.
-async function query<T extends unknown[]>(sql: string, params: (string | null)[] = []): Promise<T[]> {
+// Netlify edge middleware cannot use the Node PostgreSQL driver. Keep the
+// Neon HTTP implementation for rollback and use a narrowly scoped HTTPS RPC
+// schema on Supabase. Never send arbitrary SQL to Supabase.
+const rpcParams = {
+  csp_ready: ["p_hash", "p_id"],
+  csp_observe: ["p_id", "p_environment", "p_hash"],
+  traffic_record: ["p_key", "p_kind", "p_path", "p_status", "p_target"],
+  slug_lookup: ["p_path", "p_slug"],
+  category_exists: ["p_slug"],
+  tag_exists: ["p_slug"],
+} as const;
+type EdgeOperation = keyof typeof rpcParams;
+
+async function query<T extends unknown[]>(
+  sql: string, params: (string | null)[] = [], operation?: EdgeOperation,
+): Promise<T[]> {
   const conn = process.env.DATABASE_URL;
   if (!conn) throw new Error("DATABASE_URL is required");
   const db = new URL(conn);
-  if (!/^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$/i.test(db.hostname) ||
-      !["postgres:", "postgresql:"].includes(db.protocol) || !db.password)
-    throw new Error("Expected a configured Neon PostgreSQL URL");
+  if (!["postgres:", "postgresql:"].includes(db.protocol) || !db.password)
+    throw new Error("Expected a configured PostgreSQL URL");
+
+  const directRef = /^db\.([a-z]{20})\.supabase\.co$/i.exec(db.hostname)?.[1];
+  const pooledRef = /^[a-z0-9-]+\.pooler\.supabase\.com$/i.test(db.hostname)
+    ? /^postgres\.([a-z]{20})$/i.exec(db.username)?.[1]
+    : undefined;
+  const project = directRef ?? pooledRef;
+  if (project) {
+    const key = process.env.SUPABASE_EDGE_KEY;
+    if (!key || !operation) throw new Error("Supabase edge RPC is not configured");
+    const keys = rpcParams[operation];
+    if (keys.length !== params.length) throw new Error("Invalid RPC parameters");
+    const args = Object.fromEntries(keys.map((name, i) => [
+      name, name === "p_status" ? Number(params[i]) : params[i],
+    ]));
+    const response = await fetch("https://" + project + ".supabase.co/rest/v1/rpc/" + operation, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Profile": "workboard_edge",
+        "Accept-Profile": "workboard_edge",
+        apikey: key,
+        ...(key.startsWith("eyJ") ? { Authorization: "Bearer " + key } : {}),
+      },
+      body: JSON.stringify(args),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error("Edge database RPC failed (" + response.status + ")");
+    const rows: unknown = await response.json();
+    if (!Array.isArray(rows) || !rows.every(Array.isArray)) throw new Error("Invalid edge RPC response");
+    return rows as T[];
+  }
+
+  if (!/^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$/i.test(db.hostname))
+    throw new Error("Unsupported PostgreSQL edge transport");
   const endpoint = "https://api." + db.hostname.split(".").slice(1).join(".") + "/sql";
   const response = await fetch(endpoint, {
     method: "POST",
@@ -38,6 +84,7 @@ async function query<T extends unknown[]>(sql: string, params: (string | null)[]
   if (!Array.isArray(result.rows)) throw new Error("Invalid database response");
   return result.rows;
 }
+
 function truthy(value: unknown) {
   return value === true || value === "t" || value === "true";
 }
@@ -59,7 +106,7 @@ async function effectiveCspMode() {
         WHERE v."policyHash"=$1 AND v."reviewedAt" IS NULL
           AND v."lastSeenAt">=a."startedAt"
       ))
-    FROM "CspAudit" a WHERE a.id=$2`, [hash, environment + "-" + hash]);
+    FROM "CspAudit" a WHERE a.id=$2`, [hash, environment + "-" + hash], "csp_ready");
   return truthy(row?.[0]) ? "enforce" : "report-only";
 }
 async function observeCsp() {
@@ -74,7 +121,7 @@ async function observeCsp() {
       "reviewedAt"=CASE WHEN CURRENT_TIMESTAMP-"CspAudit"."lastSeenAt">INTERVAL '10 minutes' THEN NULL ELSE "CspAudit"."reviewedAt" END,
       "reviewedBy"=CASE WHEN CURRENT_TIMESTAMP-"CspAudit"."lastSeenAt">INTERVAL '10 minutes' THEN NULL ELSE "CspAudit"."reviewedBy" END,
       "reviewNote"=CASE WHEN CURRENT_TIMESTAMP-"CspAudit"."lastSeenAt">INTERVAL '10 minutes' THEN NULL ELSE "CspAudit"."reviewNote" END
-    `,[environment + "-" + hash, environment, hash]);
+    `,[environment + "-" + hash, environment, hash], "csp_observe");
 }
 async function recordTraffic(kind: "NOT_FOUND" | "REDIRECT", value: string, status: number, target?: string) {
   let path = "/other";
@@ -87,7 +134,7 @@ async function recordTraffic(kind: "NOT_FOUND" | "REDIRECT", value: string, stat
   await query(`INSERT INTO "TrafficEvent" (key,kind,path,status,target)
     VALUES ($1,$2,$3,$4::int,$5) ON CONFLICT (key) DO UPDATE
     SET hits="TrafficEvent".hits+1, "lastSeenAt"=CURRENT_TIMESTAMP`,
-    [key, kind, path, String(status), target ?? null]);
+    [key, kind, path, String(status), target ?? null], "traffic_record");
 }
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const path = request.nextUrl.pathname,
@@ -192,7 +239,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
         (EXISTS (SELECT 1 FROM "Post" WHERE slug=$2 AND status='PUBLISHED'
           AND deleted_at IS NULL AND published_at<=CURRENT_TIMESTAMP)
         OR EXISTS (SELECT 1 FROM "Page" WHERE slug=$2 AND status='PUBLISHED'))
-      `, [fromPath, fromPath.slice(1)]);
+      `, [fromPath, fromPath.slice(1)], "slug_lookup");
     const target = row?.[0];
     if (target && target.startsWith("/") && !target.startsWith("//")) {
       event.waitUntil(recordTraffic("REDIRECT", fromPath, 301, target).catch(() => {}));
@@ -204,7 +251,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   if (hub) {
     const [row] = await query<[unknown]>(hub[1] === "category"
       ? 'SELECT EXISTS (SELECT 1 FROM "Category" WHERE slug=$1)'
-      : 'SELECT EXISTS (SELECT 1 FROM "Tag" WHERE slug=$1)', [hub[2]]);
+      : 'SELECT EXISTS (SELECT 1 FROM "Tag" WHERE slug=$1)', [hub[2]], hub[1] === "category" ? "category_exists" : "tag_exists");
     if (!truthy(row?.[0])) return missing();
   }
   const response = NextResponse.next({ request: { headers: incoming } });
