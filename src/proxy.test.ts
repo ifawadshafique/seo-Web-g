@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, type NextFetchEvent } from "next/server";
+const mockedLocalQuery = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/proxy-local-db", () => ({ localProxyQuery: mockedLocalQuery }));
 vi.mock("./lib/prisma", () => ({ default: {} }));
 vi.mock("./lib/csp-audit", () => ({
   effectiveCspMode: async () => "report-only",
@@ -137,5 +139,28 @@ describe("Supabase protected edge RPC transport", () => {
     const moved = await proxy(request("https://jobs.example/old-job"), event());
     expect(moved.status).toBe(301);
     expect(moved.headers.get("location")).toBe("https://jobs.example/new-job");
+  });
+});
+
+describe("local PostgreSQL proxy transport", () => {
+  afterEach(() => mockedLocalQuery.mockReset());
+  it("uses a loopback database only in local mode", async () => {
+    setup();
+    vi.stubEnv("APP_ENV", "local");
+    vi.stubEnv("DATABASE_URL", "postgresql://postgres:dummy@localhost:5432/seo_phase2_test");
+    vi.stubEnv("CSP_MODE", "off");
+    mockedLocalQuery.mockResolvedValue([[null, false]]);
+    const response = await proxy(request("https://jobs.example/missing-job"), event());
+    expect(response.status).toBe(404);
+    expect(mockedLocalQuery).toHaveBeenCalledWith(
+      "postgresql://postgres:dummy@localhost:5432/seo_phase2_test",
+      expect.stringContaining("SELECT"),
+      ["/missing-job", "missing-job"],
+    );
+    mockedLocalQuery.mockClear();
+    vi.stubEnv("APP_ENV", "production");
+    await expect(proxy(request("https://jobs.example/missing-job"), event()))
+      .rejects.toThrow("Unsupported PostgreSQL edge transport");
+    expect(mockedLocalQuery).not.toHaveBeenCalled();
   });
 });

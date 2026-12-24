@@ -8,6 +8,7 @@ import {
 } from "next/server";
 import { cspPolicy, policyHash, stagingEvidenceValid } from "./lib/csp";
 import { publicIndexingEnabled } from "./lib/public-indexing";
+import { localProxyQuery } from "@/lib/proxy-local-db";
 // Netlify edge middleware cannot use the Node PostgreSQL driver. Keep the
 // Neon HTTP implementation for rollback and use a narrowly scoped HTTPS RPC
 // schema on Supabase. Never send arbitrary SQL to Supabase.
@@ -62,6 +63,9 @@ async function query<T extends unknown[]>(
     if (!Array.isArray(rows) || !rows.every(Array.isArray)) throw new Error("Invalid edge RPC response");
     return rows as T[];
   }
+
+  if (process.env.APP_ENV === "local" && ["localhost", "127.0.0.1", "[::1]"].includes(db.hostname))
+    return localProxyQuery<T>(conn, sql, params);
 
   if (!/^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$/i.test(db.hostname))
     throw new Error("Unsupported PostgreSQL edge transport");
