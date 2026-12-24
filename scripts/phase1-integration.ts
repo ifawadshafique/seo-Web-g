@@ -182,26 +182,33 @@ async function main() {
       },
     }),
   );
-  await prisma.loginBucket.deleteMany();
-  for (let i = 0; i < 5; i++)
-    assert.equal(
-      (
-        await call("/api/auth/login", {
-          email: "admin@test.example",
-          password: "incorrect",
-        })
-      ).status,
-      401,
-    );
-  assert.equal(
-    (
-      await call("/api/auth/login", {
+  // The real login limiter uses 15-minute fixed windows. CI can start a
+  // request just before a window resets; retry only if the clock actually
+  // crosses that boundary, rather than accepting an unexpected status.
+  let rateLimitVerified = false;
+  rateLimitWindow: for (let run = 0; run < 2; run++) {
+    await prisma.loginBucket.deleteMany();
+    const window = Math.floor(Date.now() / 900000);
+    for (let i = 0; i < 5; i++) {
+      const response = await call("/api/auth/login", {
         email: "admin@test.example",
-        password: "test-password-long-123",
-      })
-    ).status,
-    429,
-  );
+        password: "incorrect",
+      });
+      if (Math.floor(Date.now() / 900000) !== window)
+        continue rateLimitWindow;
+      assert.equal(response.status, 401);
+    }
+    const response = await call("/api/auth/login", {
+      email: "admin@test.example",
+      password: "test-password-long-123",
+    });
+    if (Math.floor(Date.now() / 900000) !== window)
+      continue rateLimitWindow;
+    assert.equal(response.status, 429);
+    rateLimitVerified = true;
+    break;
+  }
+  assert.ok(rateLimitVerified, "Rate-limit test could not finish within one window");
   assert.ok(
     (await prisma.auditLog.count({ where: { action: "MFA_ENROLLED" } })) >= 2,
   );
