@@ -110,6 +110,7 @@ describe("Supabase protected edge RPC transport", () => {
     vi.stubEnv("SUPABASE_EDGE_KEY", "sb_secret_fake-test-only");
     vi.stubEnv("CSP_MODE", "report-only");
     const fetchMock = vi.fn(async (input: string, _init?: RequestInit) => {
+      void _init;
       const name = new URL(input).pathname.split("/").pop();
       return new Response(JSON.stringify(name === "slug_lookup" ? slugReply : []), { status: 200 });
     });

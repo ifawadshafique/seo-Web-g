@@ -90,7 +90,10 @@
       "effect": "3.22.1"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.9"
+      "minimatch": "11.0.22"
+    },
+    "prisma": {
+      "mysql2": "3.27.0"
     }
   }
 }

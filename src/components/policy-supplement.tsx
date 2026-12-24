@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export function PolicySupplement({ slug }: { slug: string }) {
   if (slug === "privacy-policy") {
     return (
@@ -12,7 +14,7 @@ export function PolicySupplement({ slug }: { slug: string }) {
         <p>
           You can opt out of personalized Google ads through{" "}
           <a href="https://myadcenter.google.com/">Google My Ad Center</a>.
-          Workboard's cookie settings let you review and change your choices
+          Workboard&apos;s cookie settings let you review and change your choices
           when the consent controls are available. You can also manage cookies
           through your browser settings and learn about opt-out choices for
           participating vendors at{" "}
@@ -20,10 +22,10 @@ export function PolicySupplement({ slug }: { slug: string }) {
         </p>
         <h2>Questions about your information</h2>
         <p>
-          Use the <a href="/contact">contact form</a> to ask about information
+          Use the <Link href="/contact" prefetch={false}>contact form</Link> to ask about information
           you have shared with Workboard. Include only what we need to
           identify your request. Submit application documents directly through
-          the employer's official application channel.
+          the employer&apos;s official application channel.
         </p>
       </section>
     );
@@ -50,7 +52,7 @@ export function PolicySupplement({ slug }: { slug: string }) {
         <p>
           If an application link is broken, a listing has expired, or someone
           requests a suspicious payment, use the report link on the listing
-          or <a href="/contact">contact Workboard</a> with the page URL.
+          or <Link href="/contact" prefetch={false}>contact Workboard</Link> with the page URL.
           Leave identity documents and payment details out of your report.
         </p>
       </section>
